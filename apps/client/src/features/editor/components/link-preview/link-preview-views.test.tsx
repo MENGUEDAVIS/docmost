@@ -234,6 +234,24 @@ describe("filling a preview", () => {
     expect(isLinkPreviewPending(editor, url)).toBe(false);
   });
 
+  it("settles a title-only preview without retrying or changing an older card", async () => {
+    vi.mocked(getLinkPreview).mockResolvedValueOnce({ title: "Guide" });
+    const editor = show([card({ url, ...preview })]);
+
+    await insertPendingCard(editor);
+
+    expect(await screen.findByText("Guide")).toBeTruthy();
+    expect(allCardAttrs(editor)[0]).toEqual({ url, ...preview });
+    expect(allCardAttrs(editor)[1]).toMatchObject({
+      url,
+      title: "Guide",
+      description: null,
+    });
+    expect(isLinkPreviewPending(editor, url)).toBe(false);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(getLinkPreview).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["no preview", () => Promise.resolve(null)],
     ["a failed request", () => Promise.reject(new Error("offline"))],

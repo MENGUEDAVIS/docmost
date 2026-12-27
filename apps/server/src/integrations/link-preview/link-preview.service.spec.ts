@@ -146,6 +146,26 @@ describe('LinkPreviewService', () => {
     expect(result).toMatchObject({ title: 'Install - Guide', description: 'Run it.' });
   });
 
+  it('keeps a title-only preview until an explicit refresh finds metadata', async () => {
+    const url = 'https://example.com/guide';
+    fetchFn
+      .mockResolvedValueOnce(page('<title>Guide</title>', '<p>Body text</p>'))
+      .mockResolvedValueOnce(
+        page('<title>Guide</title><meta name="description" content="New summary">'),
+      );
+    const service = build();
+    const initial = await service.getPreview(url);
+    expect(initial?.title).toBe('Guide');
+    expect(initial?.description).toBeUndefined();
+    expect(await service.getPreview(url)).toEqual(initial);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+
+    const refreshed = await service.getPreview(url, { refresh: true });
+    expect(refreshed?.description).toBe('New summary');
+    expect(await service.getPreview(url)).toEqual(refreshed);
+    expect(fetchFn.mock.calls.map(([target]) => target)).toEqual([url, url]);
+  });
+
   it('falls back to host and path when the page has no title', async () => {
     fetchFn.mockResolvedValue(page(''));
     const result = await build().getPreview('https://example.com/docs/');
