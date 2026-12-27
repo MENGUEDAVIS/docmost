@@ -69,6 +69,10 @@ export function isUnsplashEnabled(): boolean {
   return castToBoolean(getConfigValue("UNSPLASH_ENABLED"));
 }
 
+export function isContextCardEnabled(): boolean {
+  return !isCloud() && !isLinkPreviewDisabled() && castToBoolean(getConfigValue("CONTEXT_CARD_ENABLED"));
+}
+
 export function isLinkPreviewDisabled(): boolean {
   return castToBoolean(getConfigValue("DISABLE_LINK_PREVIEWS"));
 }

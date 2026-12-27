@@ -44,6 +44,7 @@ export class StaticModule implements OnModuleInit {
           this.environmentService.getUnsplashAccessKey(),
         ),
         DISABLE_LINK_PREVIEWS: this.environmentService.isDisableLinkPreviews(),
+        CONTEXT_CARD_ENABLED: Boolean(this.environmentService.getContextPreviewConfig()),
         DISABLE_INVITATION_MESSAGES:
           this.environmentService.isDisableInvitationMessages(),
         SUBDOMAIN_HOST: this.environmentService.isCloud()

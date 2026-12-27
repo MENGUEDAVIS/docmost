@@ -25,7 +25,8 @@ import {
   type LinkDisplaySource,
 } from "@/features/editor/utils/link-display";
 import { getLinkPreview } from "@/features/link-preview/services/link-preview-service";
-import { isLinkPreviewDisabled } from "@/lib/config";
+import { ContextCardAction } from "./context-card-action";
+import { isContextCardEnabled, isLinkPreviewDisabled } from "@/lib/config";
 import { queryClient } from "@/main.tsx";
 import { IntegrationDisplayPicker } from "../integration-link/integration-display-picker";
 import { convertLinkPreviewToIntegration } from "../integration-link/integration-display";
@@ -455,6 +456,18 @@ export function LinkPasteMenu({ editor }: EditorMenuProps) {
                 <IconRefresh size={18} stroke={1.75} aria-hidden="true" />
               </ActionIcon>
             </Tooltip>
+          ) : null}
+          {target.current === "card" &&
+          editor.isEditable &&
+          !isRefreshing &&
+          !previewsDisabled &&
+          isContextCardEnabled() ? (
+            <ContextCardAction
+              key={target.source.pos + ":" + target.url}
+              editor={editor}
+              pos={target.source.pos}
+              url={target.url}
+            />
           ) : null}
           {safeUrl ? (
             <>

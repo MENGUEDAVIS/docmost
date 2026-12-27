@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => {
     DISABLE_HTML_BLOCKS,
     HTML_BLOCKS_SANDBOX,
     UNSPLASH_ACCESS_KEY,
+    CONTEXT_CARD_ENABLED,
     DISABLE_LINK_PREVIEWS,
     DISABLE_INVITATION_MESSAGES,
   } = loadEnv(mode, envPath, "");
@@ -46,6 +47,7 @@ export default defineConfig(({ mode }) => {
         BETA_HTML_BLOCKS,
         DISABLE_HTML_BLOCKS,
         HTML_BLOCKS_SANDBOX,
+        CONTEXT_CARD_ENABLED: CONTEXT_CARD_ENABLED === "true" ? "true" : undefined,
         UNSPLASH_ENABLED: UNSPLASH_ACCESS_KEY?.trim() ? "true" : undefined,
         DISABLE_LINK_PREVIEWS,
         DISABLE_INVITATION_MESSAGES,

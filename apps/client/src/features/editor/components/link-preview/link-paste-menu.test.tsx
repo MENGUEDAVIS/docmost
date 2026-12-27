@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   convertEmbed: vi.fn(),
   markPending: vi.fn(),
   getLinkPreview: vi.fn(),
+  suggestCardDescription: vi.fn(),
+  isContextCardEnabled: vi.fn(),
   convertToIntegration: vi.fn(),
   canInsertStorage: vi.fn(),
   showNotification: vi.fn(),
@@ -37,6 +39,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/config", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/config")>()),
   isLinkPreviewDisabled: mocks.isLinkPreviewDisabled,
+  isContextCardEnabled: mocks.isContextCardEnabled,
 }));
 
 vi.mock("react-i18next", () => ({
@@ -78,6 +81,7 @@ vi.mock("./link-preview-pending", async (importOriginal) => ({
 
 vi.mock("@/features/link-preview/services/link-preview-service", () => ({
   getLinkPreview: mocks.getLinkPreview,
+  suggestCardDescription: mocks.suggestCardDescription,
 }));
 
 vi.mock("../integration-link/integration-display", () => ({
@@ -169,6 +173,7 @@ function renderMenu({
     commands: { focus: vi.fn() },
     isDestroyed: false,
     isEditable: editable,
+    storage: { pageId: "page-id" },
     on: (name: string, handler: (props: any) => void) => {
       mocks.handlers[name] = handler;
     },
@@ -202,6 +207,8 @@ describe("LinkPasteMenu", () => {
     mocks.convertEmbed.mockReset().mockReturnValue(true);
     mocks.markPending.mockReset();
     mocks.getLinkPreview.mockReset();
+    mocks.suggestCardDescription.mockReset();
+    mocks.isContextCardEnabled.mockReset().mockReturnValue(false);
     mocks.convertToIntegration.mockReset().mockReturnValue(true);
     mocks.canInsertStorage.mockReset().mockReturnValue(false);
     mocks.showNotification.mockReset();
@@ -212,6 +219,121 @@ describe("LinkPasteMenu", () => {
   });
 
   afterEach(cleanup);
+
+  describe("Context.dev descriptions", () => {
+    const action = "Suggest a description with Context.dev";
+    const card = linkNode("linkCard", { title: "Guide" });
+    const text = "Guide explains how to add a card to the editor.";
+
+    beforeEach(() => {
+      mocks.selectedDisplay = { current: "card", source: nodeSource, url };
+      mocks.isContextCardEnabled.mockReturnValue(true);
+    });
+
+    it.each(["read-only", "disabled", "unconfigured", "complete", "untitled"])(
+      "hides the action when %s",
+      (reason) => {
+        mocks.isLinkPreviewDisabled.mockReturnValue(reason === "disabled");
+        mocks.isContextCardEnabled.mockReturnValue(reason !== "unconfigured");
+        renderMenu({
+          nodeAt: () =>
+            linkNode("linkCard", {
+              title: reason === "untitled" ? null : "Guide",
+              description: reason === "complete" ? text : null,
+            }),
+          editable: reason !== "read-only",
+        });
+        expect(screen.queryByRole("button", { name: action })).toBeNull();
+        expect(mocks.suggestCardDescription).not.toHaveBeenCalled();
+      },
+    );
+
+    it("asks before sending and only inserts a confirmed suggestion", async () => {
+      mocks.suggestCardDescription.mockResolvedValue(text);
+      const editor = renderMenu({ nodeAt: () => card });
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      const send = await screen.findByRole("button", { name: "Send URL" });
+      expect(screen.getByText(url)).toBeTruthy();
+      expect(mocks.suggestCardDescription).not.toHaveBeenCalled();
+      fireEvent.click(send);
+      const add = await screen.findByRole("button", {
+        name: "Add description",
+      });
+      expect(mocks.suggestCardDescription).toHaveBeenCalledWith(
+        { pageId: "page-id", url, title: "Guide" },
+        expect.any(AbortSignal),
+      );
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(editor.state.tr.setNodeAttribute).not.toHaveBeenCalled();
+      fireEvent.click(add);
+      expect(editor.state.tr.setNodeAttribute).toHaveBeenCalledWith(
+        nodeSource.pos,
+        "description",
+        text,
+      );
+      expect(editor.view.dispatch).toHaveBeenCalledTimes(1);
+      expect(editor.state.tr.setNodeAttribute).toHaveBeenCalledTimes(1);
+      expect(
+        queryClient.getQueryData(linkPreviewQueryKey(url)),
+      ).toBeUndefined();
+      expect(mocks.getLinkPreview).not.toHaveBeenCalled();
+    });
+
+    it("does not send an unconfirmed URL", async () => {
+      renderMenu({ nodeAt: () => card });
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+      expect(mocks.suggestCardDescription).not.toHaveBeenCalled();
+    });
+
+    it("keeps a failed lookup private and leaves the card alone", async () => {
+      mocks.suggestCardDescription.mockRejectedValue(new Error("offline"));
+      const editor = renderMenu({ nodeAt: () => card });
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      fireEvent.click(await screen.findByRole("button", { name: "Send URL" }));
+      expect(await screen.findByRole("status")).toBeTruthy();
+      expect(screen.queryByText("offline")).toBeNull();
+      expect(editor.view.dispatch).not.toHaveBeenCalled();
+    });
+
+    it("checks editing rights again before inserting the description", async () => {
+      mocks.suggestCardDescription.mockResolvedValue(text);
+      const editor = renderMenu({ nodeAt: () => card });
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      fireEvent.click(await screen.findByRole("button", { name: "Send URL" }));
+      const add = await screen.findByRole("button", {
+        name: "Add description",
+      });
+      editor.isEditable = false;
+      fireEvent.click(add);
+      expect(editor.view.dispatch).not.toHaveBeenCalled();
+    });
+
+    it("does not write to a replacement card at the same position", async () => {
+      const pending = deferred<string>();
+      mocks.suggestCardDescription.mockReturnValue(pending.promise);
+      let current = card;
+      const editor = renderMenu({ nodeAt: () => current });
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      fireEvent.click(await screen.findByRole("button", { name: "Send URL" }));
+      current = linkNode("linkCard", { title: "Guide" });
+      await act(async () => pending.resolve(text));
+      expect(screen.queryByText(text)).toBeNull();
+      expect(editor.view.dispatch).not.toHaveBeenCalled();
+    });
+
+    it("aborts a dismissed request and never saves its late reply", async () => {
+      const pending = deferred<string>();
+      mocks.suggestCardDescription.mockReturnValue(pending.promise);
+      const editor = renderMenu({ nodeAt: () => card });
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      fireEvent.click(await screen.findByRole("button", { name: "Send URL" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(mocks.suggestCardDescription.mock.calls[0][1].aborted).toBe(true);
+      await act(async () => pending.resolve(text));
+      expect(editor.view.dispatch).not.toHaveBeenCalled();
+    });
+  });
 
   describe("the paste prompt", () => {
     beforeEach(() => {

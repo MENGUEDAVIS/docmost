@@ -275,6 +275,23 @@ export class EnvironmentService {
     return !this.isBetaHtmlBlocks() || disable === 'true';
   }
 
+  getContextPreviewConfig() {
+    if (!this.isSelfHosted() || this.isDisableLinkPreviews()) return null;
+    const key = this.getConfigValue('CONTEXT_DEV_API_KEY')?.trim();
+    const pages = this.getConfigValue('CONTEXT_DEV_PREVIEW_PAGES')?.trim();
+    if (!key || /\s/.test(key) || !pages) return null;
+    try {
+      const entries = JSON.parse(pages);
+      if (!Array.isArray(entries) || !entries.length ||
+          entries.some(entry => ['url', 'title', 'heading'].some(
+            field => typeof entry?.[field] !== 'string' || !entry[field].trim(),
+          ))) return null;
+      return { key, entries };
+    } catch {
+      return null;
+    }
+  }
+
   isDisableLinkPreviews(): boolean {
     const disable = this.getConfigValue(
       'DISABLE_LINK_PREVIEWS',
